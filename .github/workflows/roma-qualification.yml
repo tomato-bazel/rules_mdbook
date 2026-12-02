@@ -131,6 +131,9 @@ jobs:
           scratch=$(mktemp -d "$RUNNER_TEMP/bazel-qualification.XXXXXX")
           printf 'BAZEL_QUALIFICATION_ROOT=%s\n' "$scratch" >> "$GITHUB_ENV"
           bazel=(bazel --nosystem_rc --nohome_rc "--output_user_root=$scratch")
+          "${bazel[@]}" build --remote_cache= --remote_executor= --jobs=4 \
+            --registry=https://registry.tbzl.dev --registry=https://bcr.bazel.build \
+            //examples/smoke:site //examples/treesrc:site
           "${bazel[@]}" test --remote_cache= --remote_executor= --jobs=4 --registry=https://registry.tbzl.dev --registry=https://bcr.bazel.build //docs/... //examples/... --test_output=errors
       - name: Capture bazel qualification evidence
         if: always()
