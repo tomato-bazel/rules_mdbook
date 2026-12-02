@@ -99,7 +99,11 @@ else
   echo "rules_mdbook: mdbook produced no book/ or book/html output" >&2
   exit 1
 fi
-tar -czf "$OUT_ABS" -C "$OUT_DIR" .
+# Normalize the staged output tree before tar records its member timestamps.
+# Touch symlinks themselves so packaging never changes anything they reference.
+# Both GNU and BSD touch accept a UTC timestamp in this form.
+TZ=UTC0 find "$OUT_DIR" -depth -exec touch -h -t 197001010000.00 {{}} +
+tar -cf - -C "$OUT_DIR" . | gzip -n > "$OUT_ABS"
 """.format(
         mdbook = mdbook.path,
     )
