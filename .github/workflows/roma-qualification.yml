@@ -60,6 +60,8 @@ jobs:
         env:
           HOME: ${{ steps.environment.outputs.home }}
           PATH: ${{ steps.environment.outputs.path }}
+          CC: /usr/bin/gcc
+          ROMA_REPOSITORY_INPUT_ROOTS: /usr/bin:/usr/lib:/usr/include:/usr/local/include
         with:
           version: v0.1.0-alpha.5
           source: 195f0694611e39d8be03514db83fa962baf196d5
@@ -69,7 +71,9 @@ jobs:
           registries: |
             https://registry.tbzl.dev
             https://bcr.bazel.build
-          build-args: //docs/...
+          build-args: |
+            //docs/...
+            --jobs=4
           test-args: //docs/...
       - name: Roma build and test //examples/...
         if: ${{ !cancelled() && steps.environment.outcome == 'success' }}
@@ -77,6 +81,8 @@ jobs:
         env:
           HOME: ${{ steps.environment.outputs.home }}
           PATH: ${{ steps.environment.outputs.path }}
+          CC: /usr/bin/gcc
+          ROMA_REPOSITORY_INPUT_ROOTS: /usr/bin:/usr/lib:/usr/include:/usr/local/include
         with:
           version: v0.1.0-alpha.5
           source: 195f0694611e39d8be03514db83fa962baf196d5
@@ -86,7 +92,9 @@ jobs:
           registries: |
             https://registry.tbzl.dev
             https://bcr.bazel.build
-          build-args: //examples/...
+          build-args: |
+            //examples/...
+            --jobs=4
           test-args: //examples/...
       - name: Capture roma qualification evidence
         if: always()
