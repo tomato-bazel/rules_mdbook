@@ -24,7 +24,9 @@ jobs:
           bazelisk-cache: true
           disk-cache: ${{ github.workflow }}-${{ matrix.os }}
           repository-cache: true
-      - run: bazel test //docs/... //examples/... --test_output=errors
+      - run: >-
+          bazel test --registry=https://registry.tbzl.dev --registry=https://bcr.bazel.build
+          //docs/... //examples/... --test_output=errors
 
   buildifier:
     name: buildifier lint
