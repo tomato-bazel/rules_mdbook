@@ -6,17 +6,132 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
+  roma:
+    name: Roma
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted }}
+    runs-on: boston-linux-x64-roma-ci
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Mint Roma release-read token
+        id: roma_read
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.FASTVERK_APP_ID }}
+          private-key: ${{ secrets.FASTVERK_APP_PRIVATE_KEY }}
+          owner: tomato-bazel
+          repositories: roma
+          permission-contents: read
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Isolate Roma from Bazel and host caches
+        id: environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/roma-qualification.XXXXXX")
+          mkdir "$scratch/home" "$scratch/bin"
+          ln -s "$(command -v gh)" "$scratch/bin/gh"
+          if [[ -z "${JAVA_HOME:-}" || ! -x "$JAVA_HOME/bin/javac" || -e "$JAVA_HOME/BUILD.bazel" ]]; then
+            echo "::error::The Roma lane requires JAVA_HOME to point to a standalone JDK with javac."
+            exit 1
+          fi
+          "$JAVA_HOME/bin/javac" -version
+          isolated_path="$scratch/bin:$JAVA_HOME/bin:/usr/bin:/bin"
+          if PATH="$isolated_path" command -v bazel || PATH="$isolated_path" command -v bazelisk; then
+            echo "::error::Bazel must be absent from the Roma PATH."
+            exit 1
+          fi
+          printf 'home=%s\npath=%s\n' "$scratch/home" "$isolated_path" >> "$GITHUB_OUTPUT"
+      - name: Roma build and test //docs/...
+        uses: tomato-bazel/setup-tbzl/roma@d4198ff8b1317fa5d1f86e5b2bbe9d2d51d139ab # roma-v0.1.0
+        env:
+          HOME: ${{ steps.environment.outputs.home }}
+          PATH: ${{ steps.environment.outputs.path }}
+          CC: /usr/bin/gcc
+          ROMA_REPOSITORY_INPUT_ROOTS: /usr/bin:/usr/lib:/usr/include:/usr/local/include
+        with:
+          version: v0.1.0-alpha.5
+          source: 195f0694611e39d8be03514db83fa962baf196d5
+          sha256: eba5d5a3fe09b42e2e9200620c02efe97bfedfb328fa0e2928051f734eb03726
+          release-token: ${{ steps.roma_read.outputs.token }}
+          resolve-native-modules: 'true'
+          registries: |
+            https://registry.tbzl.dev
+            https://bcr.bazel.build
+          build-args: |
+            //docs/...
+            --jobs=4
+          test-args: //docs/...
+      - name: Roma build and test //examples/...
+        if: ${{ !cancelled() && steps.environment.outcome == 'success' }}
+        uses: tomato-bazel/setup-tbzl/roma@d4198ff8b1317fa5d1f86e5b2bbe9d2d51d139ab # roma-v0.1.0
+        env:
+          HOME: ${{ steps.environment.outputs.home }}
+          PATH: ${{ steps.environment.outputs.path }}
+          CC: /usr/bin/gcc
+          ROMA_REPOSITORY_INPUT_ROOTS: /usr/bin:/usr/lib:/usr/include:/usr/local/include
+        with:
+          version: v0.1.0-alpha.5
+          source: 195f0694611e39d8be03514db83fa962baf196d5
+          sha256: eba5d5a3fe09b42e2e9200620c02efe97bfedfb328fa0e2928051f734eb03726
+          release-token: ${{ steps.roma_read.outputs.token }}
+          resolve-native-modules: 'true'
+          registries: |
+            https://registry.tbzl.dev
+            https://bcr.bazel.build
+          build-args: |
+            //examples/...
+            --jobs=4
+          test-args: //examples/...
+      - name: Capture roma qualification evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/roma-evidence"
+          manifest="$RUNNER_TEMP/roma-evidence/sha256.txt"
+          printf '%s\n' "$(git rev-parse HEAD)" > "$RUNNER_TEMP/roma-evidence/commit.txt"
+          products=roma-out/bin
+          missing=0
+          : > "$manifest"
+          for artifact in docs/defs.md.generated docs/extensions.md.generated docs/toolchains.md.generated examples/smoke/site.tar.gz examples/treesrc/site.tar.gz; do
+            if [[ ! -f "$products/$artifact" ]]; then
+              echo "::error::Missing product $artifact"
+              missing=1
+              continue
+            fi
+            (cd "$products" && sha256sum "$artifact") >> "$manifest"
+          done
+          test "$missing" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roma-qualification
+          path: ${{ runner.temp }}/roma-evidence/
+          if-no-files-found: error
+          retention-days: 7
+
   # PR gate: rule-graph loads, stardoc-generated reference docs match the
   # .bzl docstrings (diff_test), examples/smoke produces a non-empty
   # tarball. Runs on linux + macos.
   test:
+    if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
     name: bazel test //...
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","macos-latest"]' || '["macos-latest"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: bazel-contrib/setup-bazel@0.10.0
@@ -24,7 +139,9 @@ jobs:
           bazelisk-cache: true
           disk-cache: ${{ github.workflow }}-${{ matrix.os }}
           repository-cache: true
-      - run: bazel test //docs/... //examples/... --test_output=errors
+      - run: >-
+          bazel test --registry=https://registry.tbzl.dev --registry=https://bcr.bazel.build
+          //docs/... //examples/... --test_output=errors
 
   buildifier:
     name: buildifier lint
