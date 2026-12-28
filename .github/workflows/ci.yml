@@ -69,9 +69,14 @@ jobs:
             https://registry.tbzl.dev
             https://bcr.bazel.build
           build-args: |
+            --define
+            @protobuf//bazel/toolchains:prefer_prebuilt_protoc=true
             //docs/...
             --jobs=4
-          test-args: //docs/...
+          test-args: |
+            --define
+            @protobuf//bazel/toolchains:prefer_prebuilt_protoc=true
+            //docs/...
       - name: Roma build and test //examples/...
         if: ${{ !cancelled() && steps.environment.outcome == 'success' }}
         uses: tomato-bazel/setup-tbzl/roma@d4198ff8b1317fa5d1f86e5b2bbe9d2d51d139ab # roma-v0.1.0
@@ -90,9 +95,14 @@ jobs:
             https://registry.tbzl.dev
             https://bcr.bazel.build
           build-args: |
+            --define
+            @protobuf//bazel/toolchains:prefer_prebuilt_protoc=true
             //examples/...
             --jobs=4
-          test-args: //examples/...
+          test-args: |
+            --define
+            @protobuf//bazel/toolchains:prefer_prebuilt_protoc=true
+            //examples/...
       - name: Capture roma qualification evidence
         if: always()
         shell: bash
