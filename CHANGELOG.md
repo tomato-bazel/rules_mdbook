@@ -4,6 +4,10 @@ All notable changes to rules_mdbook. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
+## 0.3.1 — directories as `srcs`
+
+- `mdbook_book` accepts directories (tree artifacts) in `srcs` and copies them recursively. See `examples/treesrc`.
+
 ## 0.3.0 — Delegate release fetching to rules_github
 
 - Delegate mdbook + mdbook-mermaid release fetching to `rules_github`

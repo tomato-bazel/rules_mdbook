@@ -4,12 +4,20 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  rules:
+    uses: tomato-bazel/setup-tbzl/.github/workflows/rules-ci.yml@v1
+    with:
+      targets: //docs/... //examples/...
+
   roma:
     name: Roma
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted }}
@@ -131,36 +139,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # PR gate: rule-graph loads, stardoc-generated reference docs match the
-  # .bzl docstrings (diff_test), examples/smoke produces a non-empty
-  # tarball. Runs on linux + macos.
-  test:
-    if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
-    name: bazel test //...
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","macos-latest"]' || '["macos-latest"]') }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: bazel-contrib/setup-bazel@0.10.0
-        with:
-          bazelisk-cache: true
-          disk-cache: ${{ github.workflow }}-${{ matrix.os }}
-          repository-cache: true
-      - run: >-
-          bazel test --registry=https://registry.tbzl.dev --registry=https://bcr.bazel.build
-          //docs/... //examples/... --test_output=errors
-
-  buildifier:
-    name: buildifier lint
+  gate:
+    name: rules gate
+    if: always()
+    needs: [rules, roma]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: install buildifier
-        run: |
-          curl -fsSL -o /usr/local/bin/buildifier \
-            https://github.com/bazelbuild/buildtools/releases/download/v7.3.1/buildifier-linux-amd64
-          chmod +x /usr/local/bin/buildifier
-      - run: buildifier --mode=check --lint=warn -r .
+      - uses: tomato-bazel/setup-tbzl/gate@v1
+        with:
+          needs: ${{ toJSON(needs) }}
+          may-skip: roma
