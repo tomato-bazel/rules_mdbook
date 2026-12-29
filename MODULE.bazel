@@ -12,7 +12,7 @@ bazel_dep(name = "rules_github", version = "0.1.1")
 
 # Dev-only: only loaded by docs/BUILD.bazel and examples/...
 bazel_dep(name = "rules_shell", version = "0.6.1", dev_dependency = True)
-bazel_dep(name = "rules_readme", version = "0.0.5", dev_dependency = True)
+bazel_dep(name = "rules_readme", version = "0.0.6", dev_dependency = True)
 
 # Dev-only end-to-end smoke: pulls @mdbook + @mdbook_mermaid for
 # `bazel test //examples/smoke:...`. Consumers don't see this — they
